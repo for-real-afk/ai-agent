@@ -1,42 +1,21 @@
-# agrigpt-backend-agent
-This repository contains the code for the Agent which powers the AgriGPT application by understanding the intent of the user
+# AgriGPT Backend
 
-## Table of Contents
+A FastAPI + LangGraph agricultural chatbot powered by Google Gemini 2.5 Flash. Provides crop pest identification, disease management, and government scheme information for Indian farmers via a web UI and REST API.
 
-- [System Design](#system-design)
-- [Backend Service](#backend-service)
-
-### System Design
-The system design documented at :
-https://app.eraser.io/workspace/EosqvWmxFExAt23okqUH
-
-
-### Backend Service
-
-Repository:
-https://github.com/alumnx-ai-labs/agrigpt-backend-agent.git
-
-Deployed Url: 
-https://newapi.alumnx.com/agrigpt/agent/docs
-
-
-### Refer below google doc for more details
->https://docs.google.com/document/d/11KcYh65rblBxE4t45g55jalRWydqzOPqzIhnQmYYH6U/edit?tab=t.0
-
-=======
-# AgriGPT Backend Agent
-
-A FastAPI-based conversational AI agent for agricultural assistance, powered by Google Gemini and LangGraph. Supports multi-turn chat via a web/mobile frontend and is designed for future WhatsApp Business API integration.
+**Live demo:** _set after Render deploy_
 
 ---
 
 ## Features
 
-- **Multi-turn memory** — conversation history stored per `chat_id` in MongoDB; up to 20 messages (10 full turns) retained with a pair-aware sliding window.
-- **Dynamic MCP tool discovery** — tools are fetched from a remote MCP server at startup; the agent calls them automatically as needed.
-- **Multi-channel ready** — shared `run_agent()` core used by both the web frontend endpoint and the WhatsApp webhook handler.
-- **Session isolation** — each `chat_id` UUID is an independent conversation; one phone number can have many parallel sessions.
-- **LangSmith tracing** — optional; enabled automatically when `LANGSMITH_API_KEY` is present.
+- **Pest & Disease Simulator** — detailed treatment and prevention data for 8 major crops (rice, wheat, tomato, cotton, maize, soybean, potato, onion)
+- **Government Schemes** — 10 current schemes (PM-KISAN, KCC, PMFBY, SMAM, MIDH, and more) with eligibility and application details, filterable by category
+- **Web UI** — chat interface at `/` with an in-browser API key field; no backend restart needed to change keys
+- **Per-request API key** — pass `google_api_key` in the request body or set it globally via `POST /configure`
+- **Gemini fallback** — if tools return no results, falls back to a direct Gemini call
+- **LangSmith observability** — automatic LangGraph tracing + `@traceable` on key functions when `LANGSMITH_API_KEY` is set
+- **WhatsApp webhook** — ready-to-wire Meta Cloud API handler
+- **Multi-turn memory** — per `chatId` in-memory history (up to 20 messages)
 
 ---
 
@@ -44,13 +23,13 @@ A FastAPI-based conversational AI agent for agricultural assistance, powered by 
 
 | Layer | Technology |
 |---|---|
-| API Framework | FastAPI |
-| LLM | Google Gemini 2.5 Flash Lite (`langchain-google-genai`) |
-| Agent Orchestration | LangGraph |
-| Tool Protocol | Remote MCP (HTTP JSON) |
-| Database | MongoDB (PyMongo) |
-| HTTP Client | httpx |
-| Tracing (optional) | LangSmith |
+| API framework | FastAPI + Uvicorn |
+| LLM | Google Gemini 2.5 Flash (`langchain-google-genai`) |
+| Agent orchestration | LangGraph |
+| Observability | LangSmith (`@traceable`) |
+| HTTP client | httpx |
+| Validation | Pydantic v2 |
+| Deployment | Render (render.yaml) / Docker |
 
 ---
 
@@ -58,81 +37,181 @@ A FastAPI-based conversational AI agent for agricultural assistance, powered by 
 
 ```
 .
-├── app.py          # Main application — all agent, API, and DB logic
-├── deploy.yml      # Auto-deploy configuration
-├── .env            # Environment variables (not committed)
-└── README.md
+├── app.py              # All agent, tool, API, and UI logic
+├── render.yaml         # Render deployment blueprint
+├── Dockerfile          # Docker alternative
+├── .python-version     # Pins Python 3.11 for Render
+├── requirements.txt
+├── .env.example        # Environment variable template
+├── setup-hooks.sh      # Activates pre-push test hook
+└── CLAUDE.md           # Claude Code instructions (CI/CD, test rules)
 ```
 
 ---
 
 ## Environment Variables
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` and fill in your values:
 
 ```env
 # Required
-GOOGLE_API_KEY=your_google_api_key
-MONGODB_URI=mongodb_url
+GOOGLE_API_KEY=your_gemini_api_key
+
+# LangSmith observability (optional — enables tracing)
 LANGSMITH_API_KEY=your_langsmith_api_key
+LANGSMITH_PROJECT=agrigpt-backend
 
-
-# Optional — defaults shown
-MCP_BASE_URL=your_mcp_url
-MCP_API_KEY=your_mcp_api_key
-MONGODB_DB=database_name
-MONGODB_COLLECTION=database_collection
-
-
-
-
+# WhatsApp webhook verification (optional)
+WHATSAPP_VERIFY_TOKEN=test_verify_token_123
 ```
+
+> The `GOOGLE_API_KEY` can also be supplied per-request in the request body or via `POST /configure` — no restart needed.
 
 ---
 
-## Installation
+## Local Setup
 
 ```bash
-# 1. Clone the repo
-git clone <repo-url>
-cd agrigpt-backend
+# 1. Clone
+git clone https://github.com/for-real-afk/ai-agent.git
+cd ai-agent
 
-# 2. Create and activate a virtual environment
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
+# 2. Install dependencies
+pip install -r requirements.txt
 
-# 3. Install dependencies
-pip install fastapi uvicorn httpx python-dotenv pymongo \
-            langgraph langchain-core langchain-google-genai \
-            pydantic
-
-# 4. Configure environment
+# 3. Configure
 cp .env.example .env
-# Edit .env with your credentials
+# add your GOOGLE_API_KEY to .env
 
-# 5. Run the server
-python app.py
-# or
-uvicorn app:app --host 0.0.0.0 --port 8020 --reload
+# 4. Run
+uvicorn app:app --host 0.0.0.0 --port 8030 --reload
 ```
 
-Server starts on: `http://localhost:8020`  
-Interactive API docs: `http://localhost:8020/docs`
+Open **`http://localhost:8030`** — the web UI loads with a chat interface and API key field.
+
+---
+
+## Deploy to Render
+
+1. Push this repo to GitHub
+2. Go to [render.com](https://render.com) → **New → Blueprint**
+3. Connect your GitHub repo — Render auto-detects `render.yaml`
+4. Set secret env vars in the Render dashboard:
+   - `GOOGLE_API_KEY`
+   - `LANGSMITH_API_KEY` _(optional)_
+   - `WHATSAPP_VERIFY_TOKEN` _(optional)_
+5. Click **Apply** — Render builds and deploys automatically
+
+> Free tier spins down after 15 min of inactivity (first request after sleep ~30s). Upgrade to Starter ($7/mo) for always-on.
 
 ---
 
 ## API Reference
 
+### `GET /`
+Serves the web chat UI. Enter your Gemini API key in the key field and start chatting.
+
+---
+
+### `POST /configure`
+Set the global Gemini API key server-side and rebuild the agent.
+
+```json
+{ "google_api_key": "AIzaSy..." }
+```
+
+Response:
+```json
+{ "status": "ok", "message": "API key updated and agent rebuilt." }
+```
+
+---
+
 ### `POST /test/chat`
+Main chat endpoint.
 
-Main chat endpoint for web and mobile frontends.
-
-**Request Body:**
+**Request:**
 ```json
 {
-  "chat_id":      "550e8400-e29b-41d4-a716-446655440000",
-  "phone_number": "911234567890",
-  "message":      "Which crops are best for black soil?"
+  "chatId":         "abc-123",
+  "phone_number":   "919999999999",
+  "message":        "What pests affect rice?",
+  "google_api_key": "AIzaSy..."
 }
+```
 
-As minor change has been made here
+**Response:**
+```json
+{
+  "chatId":       "abc-123",
+  "phone_number": "919999999999",
+  "response":     "Rice is commonly affected by Stem Borer, Brown Plant Hopper...",
+  "sources":      ["Pest & Disease Database"]
+}
+```
+
+> `google_api_key` is optional if set via `.env` or `POST /configure`.
+
+---
+
+### `POST /chat`
+Production alias for `/test/chat` — identical behaviour.
+
+---
+
+### `GET /hi`
+Health check.
+
+```json
+{ "message": "Hi Claude !!", "status": "ok", "version": "2.0.0" }
+```
+
+---
+
+### `GET /webhook`
+WhatsApp webhook verification (Meta Cloud API handshake).
+
+### `POST /webhook`
+Receives WhatsApp message events. Returns `{"status": "ok"}` immediately.
+
+---
+
+### `GET /docs`
+Auto-generated Swagger UI with all endpoints and request/response schemas.
+
+---
+
+## Tools
+
+### `simulate_pests(crop_name, location)`
+Returns pests, diseases, severity, chemical treatments (with dosages), and prevention tips.
+
+Supported crops: `rice`, `wheat`, `tomato`, `cotton`, `maize`, `soybean`, `potato`, `onion`
+
+### `government_schemes(state, category)`
+Returns matching government schemes with benefit, eligibility, application portal, and required documents.
+
+Categories: `income_support`, `insurance`, `credit`, `pension`, `market_access`, `advisory`, `organic`, `development`, `horticulture`, `mechanization`
+
+---
+
+## LangSmith Observability
+
+Set `LANGSMITH_API_KEY` in your environment. The following are traced automatically:
+
+| Traced function | What it captures |
+|---|---|
+| LangGraph agent runs | Full message flow, tool calls, LLM outputs |
+| `load_history` | Chat history retrieval per `chatId` |
+| `save_history` | History persistence |
+| `has_meaningful_tool_results` | Tool result evaluation logic |
+| `extract_sources` | Source attribution logic |
+| `gemini_fallback` | Fallback LLM calls |
+
+View traces at [smith.langchain.com](https://smith.langchain.com) under project `agrigpt-backend`.
+
+---
+
+## System Design
+
+Architecture diagram: https://app.eraser.io/workspace/EosqvWmxFExAt23okqUH
